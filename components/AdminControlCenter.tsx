@@ -29,6 +29,7 @@ import {
 import {
   auth,
   authFetch,
+  exchangeSsoSession,
   firebaseLogOut,
   getInMemorySessionToken,
   setInMemorySessionToken,
@@ -228,23 +229,14 @@ export function AdminControlCenter() {
       }
 
       if (!getInMemorySessionToken()) {
-        try {
-          const idToken = await user.getIdToken();
-          const res = await fetch('/api/auth/session', {
-            method: 'POST',
-            headers: {
-              Authorization: `Bearer ${idToken}`,
-              'Content-Type': 'application/json',
-            },
-          });
-          const sessionPayload = await res.json();
-          if (!res.ok) {
+        const result = await exchangeSsoSession(user);
+        if (!result.ok) {
+          if (result.shouldSignOut) {
             await handleSessionExpiry('ACCESS_DENIED');
-            return;
+          } else {
+            setBanner({ tone: 'error', text: result.error });
+            setBooting(false);
           }
-          setInMemorySessionToken(sessionPayload.sessionToken);
-        } catch {
-          await handleSessionExpiry('expired');
           return;
         }
       }

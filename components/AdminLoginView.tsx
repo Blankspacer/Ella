@@ -17,6 +17,7 @@ import {
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   auth,
+  exchangeSsoSession,
   firebaseLogOut,
   setInMemorySessionToken,
   signInWithGoogle,
@@ -69,28 +70,16 @@ export function AdminLoginView() {
     setSubmitting(true);
     setError(null);
     try {
-      const idToken = await user.getIdToken(true);
-      const res = await fetch('/api/auth/session', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${idToken}`,
-          'Content-Type': 'application/json',
-        },
-      });
-      const data = await res.json();
-      if (!res.ok) {
+      const result = await exchangeSsoSession(user);
+      if (!result.ok) {
         setInMemorySessionToken(null);
-        await firebaseLogOut();
-        setError(
-          data.error ??
-            'Access denied. Only authorized Super Admin accounts may enter.'
-        );
+        if (result.shouldSignOut) {
+          await firebaseLogOut().catch(() => undefined);
+        }
+        setError(result.error);
         return;
       }
-      setInMemorySessionToken(data.sessionToken);
       router.replace('/admin');
-    } catch {
-      setError('Unable to complete SSO verification. Please try again.');
     } finally {
       setSubmitting(false);
     }

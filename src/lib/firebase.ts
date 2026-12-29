@@ -6,6 +6,7 @@ import {
   GoogleAuthProvider,
   signInWithPopup,
   signOut,
+  type User,
 } from 'firebase/auth';
 import firebaseConfig from '../../firebase-applet-config.json';
 
@@ -28,11 +29,82 @@ export function getInMemorySessionToken(): string | null {
   return activeSessionToken;
 }
 
-export async function getFreshIdToken(): Promise<string | null> {
+export async function getFreshIdToken(forceRefresh = false): Promise<string | null> {
   await auth.authStateReady();
   const user = auth.currentUser;
   if (!user) return null;
-  return user.getIdToken();
+  return user.getIdToken(forceRefresh);
+}
+
+export async function exchangeSsoSession(user: User): Promise<
+  | { ok: true; sessionToken: string }
+  | { ok: false; status: number; error: string; shouldSignOut: boolean }
+> {
+  const attempt = async (forceRefresh: boolean) => {
+    const idToken = await user.getIdToken(forceRefresh);
+    const res = await fetch('/api/auth/session', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+        'Content-Type': 'application/json',
+      },
+      cache: 'no-store',
+    });
+    const raw = await res.text();
+    let data: { sessionToken?: string; error?: string } = {};
+    if (raw) {
+      try {
+        data = JSON.parse(raw) as { sessionToken?: string; error?: string };
+      } catch {
+        data = {};
+      }
+    }
+    return { res, data };
+  };
+
+  try {
+    let { res, data } = await attempt(false);
+
+    // Retry once with refreshed ID token if the cached token was rejected as 401
+    if (res.status === 401) {
+      ({ res, data } = await attempt(true));
+    }
+
+    // Retry once briefly on transient server/proxy warmup errors (502/503/504)
+    if (res.status === 502 || res.status === 503 || res.status === 504) {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      ({ res, data } = await attempt(false));
+    }
+
+    if (!res.ok || !data.sessionToken) {
+      const statusNote = res.status >= 500 ? ` (HTTP ${res.status})` : '';
+      return {
+        ok: false,
+        status: res.status,
+        error:
+          data.error ??
+          `Unable to verify your SSO session${statusNote}. Please try again.`,
+        shouldSignOut: res.status === 403,
+      };
+    }
+
+    setInMemorySessionToken(data.sessionToken);
+    return { ok: true, sessionToken: data.sessionToken };
+  } catch (err: unknown) {
+    console.error('SSO session exchange error:', err);
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code)
+        : '';
+    return {
+      ok: false,
+      status: 0,
+      error: code
+        ? `Unable to complete SSO verification (${code}). Please try again.`
+        : 'Unable to reach the authentication server. Please refresh and try again.',
+      shouldSignOut: false,
+    };
+  }
 }
 
 export async function authFetch(
