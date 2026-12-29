@@ -1,0 +1,6 @@
+{
+  "name": "ELLA",
+  "description": "AI-powered employee onboarding and workplace assistant with a protected Super Admin Control Center, PostgreSQL persistence, and SSO/OIDC authentication.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

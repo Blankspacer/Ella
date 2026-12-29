@@ -1,0 +1,73 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@theme inline {
+  --font-sans: var(--font-dm-sans), "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-plus-jakarta), "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), "JetBrains Mono", ui-monospace, monospace;
+
+  --color-ella-navy: #0B1736;
+  --color-ella-cobalt: #1A4ED8;
+  --color-ella-cobalt-hover: #153EB0;
+  --color-ella-sky: #38BDF8;
+  --color-ella-ice: #EFF5FF;
+  --color-ella-canvas: #F7F9FC;
+  --color-ella-border: #E2E8F0;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: #FFFFFF;
+    color: #0B1736;
+    font-family: var(--font-dm-sans), "DM Sans", ui-sans-serif, system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-plus-jakarta), "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: -0.02em;
+  }
+
+  button, a, input, select, textarea {
+    outline-color: #1A4ED8;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.ella-prose p {
+  margin-bottom: 0.625rem;
+}
+.ella-prose p:last-child {
+  margin-bottom: 0;
+}
+.ella-prose ul, .ella-prose ol {
+  margin: 0.5rem 0 0.625rem 1.25rem;
+}
+.ella-prose ul {
+  list-style-type: disc;
+}
+.ella-prose ol {
+  list-style-type: decimal;
+}
+.ella-prose li {
+  margin-bottom: 0.25rem;
+}
+.ella-prose strong {
+  font-weight: 600;
+  color: #0B1736;
+}
+.ella-prose code {
+  font-family: var(--font-jetbrains-mono), ui-monospace, monospace;
+  font-size: 0.85em;
+  background-color: #F1F5F9;
+  padding: 0.1rem 0.35rem;
+  border-radius: 0.25rem;
+}
