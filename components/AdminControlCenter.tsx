@@ -182,7 +182,16 @@ export function AdminControlCenter() {
       if (showSpinner) setRefreshing(true);
       try {
         const res = await authFetch('/api/admin/dashboard');
-        const payload = await res.json();
+        const raw = await res.text();
+        let payload: DashboardPayload & { error?: string; code?: string } =
+          {} as DashboardPayload & { error?: string; code?: string };
+        if (raw) {
+          try {
+            payload = JSON.parse(raw) as DashboardPayload & { error?: string; code?: string };
+          } catch {
+            payload = {} as DashboardPayload & { error?: string; code?: string };
+          }
+        }
         if (!res.ok) {
           if (res.status === 401 || res.status === 403) {
             await handleSessionExpiry(payload.code);
@@ -190,7 +199,9 @@ export function AdminControlCenter() {
           }
           setBanner({
             tone: 'error',
-            text: payload.error ?? 'Unable to load Control Center data.',
+            text:
+              payload.error ??
+              `Unable to load Control Center data (HTTP ${res.status}).`,
           });
           return;
         }

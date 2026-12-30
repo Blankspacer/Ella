@@ -44,6 +44,7 @@ export async function exchangeSsoSession(user: User): Promise<
     const idToken = await user.getIdToken(forceRefresh);
     const res = await fetch('/api/auth/session', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: {
         Authorization: `Bearer ${idToken}`,
         'Content-Type': 'application/json',
@@ -70,9 +71,14 @@ export async function exchangeSsoSession(user: User): Promise<
       ({ res, data } = await attempt(true));
     }
 
-    // Retry once briefly on transient server/proxy warmup errors (502/503/504)
-    if (res.status === 502 || res.status === 503 || res.status === 504) {
-      await new Promise((resolve) => setTimeout(resolve, 600));
+    // Retry once briefly on transient server/proxy warmup errors or non-JSON 500 responses
+    if (
+      res.status === 502 ||
+      res.status === 503 ||
+      res.status === 504 ||
+      (res.status === 500 && !data.error)
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 700));
       ({ res, data } = await attempt(false));
     }
 
@@ -123,5 +129,5 @@ export async function authFetch(
   if (typeof init.body === 'string' && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
-  return fetch(input, { ...init, headers });
+  return fetch(input, { ...init, headers, credentials: 'same-origin' });
 }

@@ -51,7 +51,22 @@ export async function POST(req: Request) {
     }
 
     const userAgent = req.headers.get('user-agent') ?? 'Unknown browser';
-    const result = await resolveAndCreateAdminSession(decoded, userAgent);
+    let result: Awaited<ReturnType<typeof resolveAndCreateAdminSession>>;
+    try {
+      result = await resolveAndCreateAdminSession(decoded, userAgent);
+    } catch (firstErr) {
+      const msg = firstErr instanceof Error ? firstErr.message : String(firstErr);
+      const causeMsg =
+        typeof firstErr === 'object' && firstErr !== null && 'cause' in firstErr
+          ? String((firstErr as { cause?: unknown }).cause ?? '')
+          : '';
+      if (/ECONNRESET|ETIMEDOUT|terminated|57P01|08006|08001|ECONNREFUSED/i.test(`${msg} ${causeMsg}`)) {
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        result = await resolveAndCreateAdminSession(decoded, userAgent);
+      } else {
+        throw firstErr;
+      }
+    }
 
     if (!result.ok) {
       return NextResponse.json({ error: result.error }, { status: result.status });
@@ -65,7 +80,7 @@ export async function POST(req: Request) {
   } catch (error) {
     console.error('POST /api/auth/session error:', error);
     return NextResponse.json(
-      { error: 'Authentication service encountered an error.' },
+      { error: 'Authentication service encountered an error. Please try again.' },
       { status: 500 }
     );
   }

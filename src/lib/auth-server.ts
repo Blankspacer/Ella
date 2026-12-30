@@ -61,12 +61,29 @@ export async function verifyBearerToken(req: Request): Promise<DecodedIdToken | 
   if (!token) {
     return null;
   }
-  try {
-    return await adminAuth.verifyIdToken(token);
-  } catch (error) {
-    console.error('Error verifying Firebase ID token:', error);
-    return null;
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      return await adminAuth.verifyIdToken(token);
+    } catch (error: unknown) {
+      const code =
+        typeof error === 'object' && error !== null && 'code' in error
+          ? String((error as { code?: unknown }).code)
+          : '';
+      const message = error instanceof Error ? error.message : String(error);
+      const isTransient =
+        attempt === 0 &&
+        (code === 'auth/internal-error' ||
+          /ECONNRESET|ETIMEDOUT|EAI_AGAIN|fetch failed|certificate/i.test(message));
+      if (isTransient) {
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        continue;
+      }
+      console.error('Error verifying Firebase ID token:', code || 'unknown', message);
+      return null;
+    }
   }
+  return null;
 }
 
 export async function resolveAndCreateAdminSession(
@@ -185,30 +202,47 @@ export async function resolveAndCreateAdminSession(
     };
   }
 
-  // Atomic upsert user record
+  // Update existing matched user by id to avoid users_uid_unique conflicts; otherwise upsert by email
   const now = new Date();
-  const [userRow] = await db
-    .insert(users)
-    .values({
-      uid: decoded.uid,
-      email: rawEmail,
-      fullName: displayName,
-      avatarUrl,
-      role: resolvedRole,
-      isActive: true,
-      lastLoginAt: now,
-    })
-    .onConflictDoUpdate({
-      target: users.email,
-      set: {
-        uid: decoded.uid,
+  let userRow: typeof users.$inferSelect;
+  if (existingUserByUid) {
+    const [updated] = await db
+      .update(users)
+      .set({
+        email: rawEmail,
         fullName: displayName,
         avatarUrl,
         role: resolvedRole,
         lastLoginAt: now,
-      },
-    })
-    .returning();
+      })
+      .where(eq(users.id, existingUserByUid.id))
+      .returning();
+    userRow = updated;
+  } else {
+    const [upserted] = await db
+      .insert(users)
+      .values({
+        uid: decoded.uid,
+        email: rawEmail,
+        fullName: displayName,
+        avatarUrl,
+        role: resolvedRole,
+        isActive: true,
+        lastLoginAt: now,
+      })
+      .onConflictDoUpdate({
+        target: users.email,
+        set: {
+          uid: decoded.uid,
+          fullName: displayName,
+          avatarUrl,
+          role: resolvedRole,
+          lastLoginAt: now,
+        },
+      })
+      .returning();
+    userRow = upserted;
+  }
 
   // Keep owner allowlist visibility clean
   await db
